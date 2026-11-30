@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\GpsPresence;
 use App\Models\GpsSession;
+use App\Models\Semester;
 use App\Models\Student;
 use App\Models\TeamLeader;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class GpsSessionController extends Controller
 {
@@ -27,6 +29,8 @@ class GpsSessionController extends Controller
         return view('gps.create', [
             'duty' => $duty,
             'kind' => $duty ? 'teach' : $request->query('kind', 'duty'),
+            'days' => Semester::DAYS,
+            'slots' => Semester::TEAM_LEADER_TIME_SLOTS,
         ]);
     }
 
@@ -39,9 +43,9 @@ class GpsSessionController extends Controller
             'kind' => ['required', 'in:duty,teach'],
             'host_name' => ['required', 'string', 'max:80'],
             'host_code' => ['required', 'string', 'max:20'],
-            'day' => ['nullable', 'string', 'max:20'],
+            'day' => ['nullable', 'string', Rule::in(Semester::DAYS)],
             'week_no' => ['nullable', 'integer', 'min:1', 'max:20'],
-            'slot' => ['nullable', 'string', 'max:20'],
+            'slot' => ['nullable', 'string', Rule::in(Semester::TEAM_LEADER_TIME_SLOTS)],
             'course_code' => ['nullable', 'string', 'max:40'],
             'place' => ['required', 'in:b7,here'],
             'center_lat' => ['nullable', 'numeric'],
@@ -54,9 +58,9 @@ class GpsSessionController extends Controller
         [$in, $out] = $this->slotTimes($slot);
         if ($kind === 'duty') {
             $request->validate([
-                'day' => ['required', 'string'],
+                'day' => ['required', 'string', Rule::in(Semester::DAYS)],
                 'week_no' => ['required', 'integer'],
-                'slot' => ['required', 'string'],
+                'slot' => ['required', 'string', Rule::in(Semester::TEAM_LEADER_TIME_SLOTS)],
             ]);
             $taken = GpsSession::where('kind', 'duty')
                 ->where('status', 'open')
@@ -76,7 +80,7 @@ class GpsSessionController extends Controller
             $lat = $request->input('center_lat');
             $lng = $request->input('center_lng');
             if (! is_numeric($lat) || ! is_numeric($lng)) {
-                return back()->withInput()->with('error', 'Allow location before using Current location.');
+                return back()->withInput()->with('error', 'Location was blocked. Allow location to use Current location, or choose Building B7.');
             }
         }
 
@@ -199,6 +203,14 @@ class GpsSessionController extends Controller
         if (in_array($row->duty, ['teaching', 'called'], true) && $session->kind === 'duty') {
             $row->update(['last_seen_at' => now(), 'status' => 'present']);
             return response()->json(['ok' => true, 'status' => 'teaching', 'open' => true]);
+        }
+
+        if ($request->boolean('denied')) {
+            $weakSince = $row->weak_since ?? now();
+            $status = now()->diffInSeconds($weakSince) >= 60 ? 'absent' : 'weak';
+            $row->update(['status' => $status, 'weak_since' => $weakSince, 'last_seen_at' => now()]);
+
+            return response()->json(['ok' => true, 'status' => $status, 'open' => true, 'denied' => true]);
         }
 
         $lat = $request->input('lat');
@@ -346,13 +358,11 @@ class GpsSessionController extends Controller
 
     private function slotTimes(?string $slot): array
     {
-        return match ($slot) {
-            '09:00-11:00' => ['09:00', '11:00'],
-            '11:00-13:00' => ['11:00', '13:00'],
-            '13:00-15:00' => ['13:00', '15:00'],
-            '15:00-17:00' => ['15:00', '17:00'],
-            default => [null, null],
-        };
+        if (! $slot || ! in_array($slot, Semester::TEAM_LEADER_TIME_SLOTS, true)) {
+            return [null, null];
+        }
+
+        return explode('-', $slot, 2);
     }
 
     private function greeting(?string $plannedIn): string

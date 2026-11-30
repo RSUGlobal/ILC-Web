@@ -8,7 +8,7 @@
                 <h1 class="text-xl font-semibold">{{ $kind === 'duty' ? 'Create team-leader shift' : 'Teach now' }}</h1>
                 <p class="mt-1 text-sm text-purple-100">Create a gathering for team-leaders, show the QR, and wait to teach. Students join only after Teach now.</p>
             </div>
-            <form method="POST" action="{{ route('gps.store') }}" class="space-y-4 p-4">
+            <form method="POST" action="{{ route('gps.store') }}" id="gps-form" class="space-y-4 p-4">
                 @csrf
                 <input type="hidden" name="kind" value="{{ $kind }}">
                 @if ($duty)
@@ -23,7 +23,7 @@
                 @if ($kind === 'duty')
                     <label class="block text-sm font-medium text-gray-700">Day
                         <select name="day" class="mt-1 w-full rounded border px-3 py-2">
-                            @foreach (['Monday','Tuesday','Wednesday','Thursday','Friday'] as $day)
+                            @foreach ($days as $day)
                                 <option @selected(old('day') === $day)>{{ $day }}</option>
                             @endforeach
                         </select>
@@ -33,7 +33,7 @@
                     </label>
                     <label class="block text-sm font-medium text-gray-700">Time
                         <select name="slot" class="mt-1 w-full rounded border px-3 py-2">
-                            @foreach (['09:00-11:00','11:00-13:00','13:00-15:00','15:00-17:00'] as $slot)
+                            @foreach ($slots as $slot)
                                 <option @selected(old('slot') === $slot)>{{ $slot }}</option>
                             @endforeach
                         </select>
@@ -48,8 +48,8 @@
                     </label>
                     <label class="block text-sm font-medium text-gray-700">Time
                         <select name="slot" class="mt-1 w-full rounded border px-3 py-2">
-                            @foreach (['09:00-11:00','11:00-13:00','13:00-15:00','15:00-17:00'] as $slot)
-                                <option @selected(old('slot', '09:00-11:00') === $slot)>{{ $slot }}</option>
+                            @foreach ($slots as $slot)
+                                <option @selected(old('slot', $slots[0] ?? '') === $slot)>{{ $slot }}</option>
                             @endforeach
                         </select>
                     </label>
@@ -62,21 +62,47 @@
                     <input type="hidden" name="center_lng" id="center_lng">
                     <p id="loc-note" class="text-xs text-gray-500"></p>
                 </fieldset>
-                <button class="w-full rounded bg-[#7D3C98] px-4 py-2 font-semibold text-white">Open</button>
+                <button id="open-btn" class="w-full rounded bg-[#7D3C98] px-4 py-2 font-semibold text-white">Open</button>
             </form>
         </div>
     </div>
     <script>
-        document.getElementById('place-here').addEventListener('change', function () {
-            const note = document.getElementById('loc-note');
+        const here = document.getElementById('place-here');
+        const note = document.getElementById('loc-note');
+        const openBtn = document.getElementById('open-btn');
+        const lat = document.getElementById('center_lat');
+        const lng = document.getElementById('center_lng');
+
+        function askLocation() {
             note.textContent = 'Waiting for location…';
+            note.className = 'text-xs text-gray-500';
+            openBtn.disabled = true;
+            if (!navigator.geolocation) {
+                note.textContent = 'This phone cannot share location. Choose Building B7.';
+                note.className = 'text-xs text-red-700';
+                return;
+            }
             navigator.geolocation.getCurrentPosition(function (pos) {
-                document.getElementById('center_lat').value = pos.coords.latitude;
-                document.getElementById('center_lng').value = pos.coords.longitude;
+                lat.value = pos.coords.latitude;
+                lng.value = pos.coords.longitude;
                 note.textContent = 'Location ready.';
-            }, function () {
-                note.textContent = 'Location was blocked.';
-            }, { enableHighAccuracy: true });
+                note.className = 'text-xs text-green-700';
+                openBtn.disabled = false;
+            }, function (err) {
+                lat.value = '';
+                lng.value = '';
+                note.textContent = err && err.code === 1
+                    ? 'Location was blocked. Allow location in the phone settings, or choose Building B7.'
+                    : 'Location failed. Try again, or choose Building B7.';
+                note.className = 'text-xs text-red-700';
+                openBtn.disabled = true;
+            }, { enableHighAccuracy: true, timeout: 10000 });
+        }
+
+        here.addEventListener('change', askLocation);
+        document.querySelector('input[value="b7"]').addEventListener('change', function () {
+            note.textContent = '';
+            openBtn.disabled = false;
         });
     </script>
 </x-layout>

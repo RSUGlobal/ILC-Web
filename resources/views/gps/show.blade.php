@@ -14,6 +14,7 @@
             @if (session('error'))
                 <div class="mb-3 rounded bg-red-100 p-3 text-red-800">{{ session('error') }}</div>
             @endif
+            <div id="gps-denied" class="mb-3 hidden rounded bg-red-100 p-3 text-sm text-red-800"></div>
             <div class="rounded-lg bg-white p-4 shadow">
                 <p class="text-sm text-[#7D3C98]">{{ $session->kind === 'duty' ? 'Team-leader shift' : $session->title }}</p>
                 <h1 class="text-3xl font-bold">{{ $session->kind === 'duty' ? 'Team-leader shift' : $session->title }}</h1>
@@ -106,6 +107,11 @@
             @endif
         @endforeach
         @if ($me && $session->isOpen())
+            const deniedBox = document.getElementById('gps-denied');
+            function showDenied(text) {
+                deniedBox.textContent = text;
+                deniedBox.classList.remove('hidden');
+            }
             function ping(pos) {
                 fetch(@json(route('gps.ping', $session->join_code)), {
                     method: 'POST',
@@ -115,8 +121,21 @@
                     if (data && data.open === false) window.location.reload();
                 });
             }
-            if (navigator.geolocation) {
-                navigator.geolocation.watchPosition(ping, function () {}, { enableHighAccuracy: true, maximumAge: 5000 });
+            function onGpsError(err) {
+                const blocked = err && err.code === 1;
+                showDenied(blocked
+                    ? 'Location was blocked. Allow location in the phone settings, then refresh. Without location this page becomes Absent after one minute.'
+                    : 'Location failed. Refresh the page and allow location.');
+                fetch(@json(route('gps.ping', $session->join_code)), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()), 'Accept': 'application/json' },
+                    body: JSON.stringify({ denied: true })
+                });
+            }
+            if (!navigator.geolocation) {
+                showDenied('This phone cannot share location, so attendance cannot be verified.');
+            } else {
+                navigator.geolocation.watchPosition(ping, onGpsError, { enableHighAccuracy: true, maximumAge: 5000 });
             }
         @endif
     </script>
