@@ -18,6 +18,7 @@
         </div>
     @endif
     <div class="max-w-6xl bg-white rounded-lg mx-auto justify-center items-center p-6">
+        @include('gps.join-form', ['hint' => 'Scan the class QR, or type the 6-character code under it.'])
    <!-- <div class="flex flex-col items-center justify-center w-full lg:w-full mx-auto bg-[#7D3C98] p-4 shadow-md mt-2 mb-3">
          <div class="flex flex-col justify-center items-center bg-[#7D3C98] w-full lg:w-1/2 ">
             <div class=" flex max-w-xs justify-center bg-white hover:shadow-lg hover:scale-105 rounded-md">

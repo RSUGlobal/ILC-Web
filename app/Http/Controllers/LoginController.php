@@ -39,15 +39,17 @@ class LoginController extends Controller
         if (Auth::attempt($credentials)) {
             $user = Auth::user();
 
+            $gpsNext = $this->gpsNext(session('url.intended'));
+
             // Redirect based on role
             if ($user->role === 'mentor') {
-                return $this->handleMentorLogin($user);
+                return $this->handleMentorLogin($user, $gpsNext);
             } elseif ($user->role === 'student') {
-                return redirect()->route('student.dashboard');
+                return redirect($gpsNext ?: route('student.dashboard'));
             } elseif ($user->role === 'team_leader') {
-                return redirect()->route('team_leader.dashboard');
+                return redirect($gpsNext ?: route('team_leader.dashboard'));
             } else {
-                return redirect()->route('admin.dashboard');
+                return redirect($gpsNext ?: route('admin.dashboard'));
             }
         }
 
@@ -59,7 +61,7 @@ class LoginController extends Controller
     /**
      * Handle mentor-specific login logic.
      */
-    private function handleMentorLogin($user)
+    private function handleMentorLogin($user, ?string $gpsNext = null)
     {
         // Row for the current semester (via CurrentSemesterScope). If it
         // exists, this mentor is already set up for this term.
@@ -74,7 +76,7 @@ class LoginController extends Controller
                 return redirect()->route('mentor.suspended');
             }
 
-            return redirect()->route('mentor.dashboard');
+            return redirect($gpsNext ?: route('mentor.dashboard'));
         }
 
         // No row for the current semester: figure out whether this is a
@@ -121,5 +123,12 @@ class LoginController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/login');
+    }
+
+    private function gpsNext(mixed $intended): ?string
+    {
+        $path = parse_url((string) $intended, PHP_URL_PATH);
+
+        return is_string($path) && preg_match('#^/gps/[A-Za-z0-9]{6}$#', $path) ? $path : null;
     }
 }
