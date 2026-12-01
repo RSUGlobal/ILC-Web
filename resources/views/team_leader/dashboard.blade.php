@@ -27,6 +27,7 @@
     </div>
 
     <!-- Schedule Section -->
+    @include('gps.join-form', ['hint' => 'Scan the shift QR, or type the class code. You do not have to scan.'])
     <div class="w-full lg:w-1/2 mx-auto mb-8 px-2">
         <div class="bg-white rounded-lg shadow-lg overflow-hidden">
             <div class="p-4 bg-[#7D3C98]">

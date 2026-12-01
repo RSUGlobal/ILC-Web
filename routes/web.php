@@ -250,6 +250,7 @@ Route::middleware([AdminMiddleware::class, 'auth'])->group(function () {
 Route::middleware(['auth'])->group(function () {
     Route::get('/gps/new', [GpsSessionController::class, 'create'])->name('gps.create');
     Route::post('/gps', [GpsSessionController::class, 'store'])->name('gps.store');
+    Route::post('/gps/open', [GpsSessionController::class, 'openCode'])->name('gps.open');
     Route::get('/gps/admin', [GpsSessionController::class, 'admin'])->name('gps.admin');
     Route::get('/gps/{code}', [GpsSessionController::class, 'show'])->name('gps.show');
     Route::post('/gps/{code}/join', [GpsSessionController::class, 'join'])->name('gps.join');

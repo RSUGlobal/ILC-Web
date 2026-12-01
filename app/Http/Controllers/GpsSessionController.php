@@ -139,6 +139,16 @@ class GpsSessionController extends Controller
         return redirect()->route('gps.show', $session->join_code);
     }
 
+    public function openCode(Request $request)
+    {
+        $code = strtoupper((string) $request->input('code'));
+        if (! preg_match('/^[A-Z0-9]{6}$/', $code) || ! GpsSession::where('join_code', $code)->exists()) {
+            return back()->withInput()->withErrors(['code' => 'That class code is not valid.']);
+        }
+
+        return redirect()->route('gps.show', $code);
+    }
+
     public function show(string $code)
     {
         $session = GpsSession::where('join_code', strtoupper($code))->firstOrFail();

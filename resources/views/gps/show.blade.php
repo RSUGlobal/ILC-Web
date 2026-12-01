@@ -24,9 +24,19 @@
                     @if ($session->week_no) · W{{ $session->week_no }} @endif
                     @if ($session->planned_in) · {{ $session->planned_in }}–{{ $session->planned_out }} @endif
                 </p>
-                <p class="mt-3 text-3xl tracking-widest">{{ $linked->join_code ?? $session->join_code }}</p>
-                <p class="text-xs text-gray-500">{{ $linked ? 'Students scan this class' : ($session->kind === 'duty' ? 'Team-leaders only' : 'Scan to join') }}</p>
+                <p class="mt-3 text-3xl tracking-widest">{{ $session->join_code }}</p>
+                <p class="text-xs text-gray-500">{{ $session->kind === 'duty' ? 'Team-leader code' : 'Class code' }}</p>
                 <canvas id="qr" class="mt-2"></canvas>
+                <a href="{{ url('/gps/'.$session->join_code) }}" target="_blank" rel="noopener" class="mt-2 block break-all text-xs text-[#7D3C98] underline">{{ url('/gps/'.$session->join_code) }}</a>
+                <p class="mt-1 text-xs text-gray-500">{{ $session->kind === 'duty' ? 'Team leaders open this link, or type this code on their home page.' : 'Students open this link, or type this code on their home page.' }}</p>
+                @if ($linked)
+                    <div class="mt-3 border-t pt-3">
+                        <p class="text-lg font-semibold tracking-widest">{{ $linked->join_code }}</p>
+                        <p class="text-xs text-gray-500">Student class code</p>
+                        <a href="{{ url('/gps/'.$linked->join_code) }}" target="_blank" rel="noopener" class="mt-1 block break-all text-xs text-[#7D3C98] underline">{{ url('/gps/'.$linked->join_code) }}</a>
+                        <p class="mt-1 text-xs text-gray-500">Students open this link, or type this code on their home page.</p>
+                    </div>
+                @endif
             </div>
             <div id="map" class="mt-4 h-72 overflow-hidden rounded-lg border"></div>
             @if ($session->isOpen() && ! $me && Auth::user()->role === 'student' && $session->kind === 'duty')
