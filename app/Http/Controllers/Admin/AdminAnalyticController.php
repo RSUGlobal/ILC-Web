@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\Form;
 use App\Models\Mentor;
 use App\Models\MentorForm;
+use App\Models\Semester;
 use App\Models\Student;
 use App\Models\StudentForm;
 use App\Models\TeamLeader;
@@ -205,9 +206,9 @@ class AdminAnalyticController extends Controller
         $mentorStatusByFaculty = $this->mentorStatusBreakdown('faculty');
         $mentorStatusByLanguage = $this->mentorStatusBreakdown('language');
         $mentorStatusByLevel = $this->mentorStatusBreakdown('level');
-        $studentFacultyRows = $this->profileDimensionRows('student', 'faculty');
-        $studentLanguageRows = $this->profileDimensionRows('student', 'language');
-        $studentLevelRows = $this->profileDimensionRows('student', 'level');
+        $studentFacultyRows = $this->studentDimensionRows('faculty');
+        $studentLanguageRows = $this->studentDimensionRows('language');
+        $studentLevelRows = $this->studentDimensionRows('level');
         $studentParticipation = $this->studentAppointmentParticipation();
         $topStudentRows = $this->topStudentRows();
         $mandatoryFormStats = $this->mandatoryFormStats();
@@ -567,8 +568,13 @@ class AdminAnalyticController extends Controller
             ->filter(fn ($option, $key) => isset($charts[$key]))
             ->mapWithKeys(fn ($option, $key) => [$key => $this->cloneChartForSlideshow($charts[$key])])
             ->all();
+        $tvCharts = collect($this->tvChartKeys())
+            ->filter(fn ($key) => isset($charts[$key]))
+            ->map(fn ($key) => $this->tvChartPayload($key, $chartPicker[$key]['label'], $charts[$key]))
+            ->values()
+            ->all();
 
-        $capacity = Timetable::count() * 5;
+        $capacity = Timetable::count() * Semester::STUDENTS_PER_SESSION;
         $appointmentCount = Appointment::count();
         $activeMentors = Mentor::where('status', 'active')->count();
 
@@ -580,7 +586,7 @@ class AdminAnalyticController extends Controller
             ['label' => 'Appointments', 'value' => $appointmentCount, 'meta' => $capacity > 0 ? round(($appointmentCount / $capacity) * 100, 1).'% capacity used' : 'No capacity yet', 'accent' => 'bg-cyan-600'],
             ['label' => 'Timetables', 'value' => Timetable::count(), 'meta' => array_sum($reservedByDay).' marked reserved', 'accent' => 'bg-rose-600'],
             ['label' => 'Forms', 'value' => Form::count(), 'meta' => 'Active and inactive', 'accent' => 'bg-slate-700'],
-            ['label' => 'Completed Forms', 'value' => StudentForm::count() + MentorForm::count() + TeamLeaderForm::count(), 'meta' => 'Recorded completions', 'accent' => 'bg-lime-600'],
+            ['label' => 'Completed Forms', 'value' => StudentForm::where('completion_status', true)->count() + MentorForm::where('completion_status', true)->count() + TeamLeaderForm::where('completion_status', true)->count(), 'meta' => 'Recorded completions', 'accent' => 'bg-lime-600'],
         ];
 
         $rolePanels = [
@@ -680,6 +686,7 @@ class AdminAnalyticController extends Controller
         return view('admin.databaseAnalytics', [
             'charts' => $charts,
             'slideshowCharts' => $slideshowCharts,
+            'tvCharts' => $tvCharts,
             'chartPicker' => $chartPicker,
             'chartSections' => $chartSections,
             'stats' => $stats,
@@ -741,6 +748,64 @@ class AdminAnalyticController extends Controller
         return $clone;
     }
 
+    private const TV_PALETTE = ['#9B59B6', '#EAB308', '#D2B4DE', '#7D3C98', '#94A3B8', '#FDE68A'];
+
+    private const TV_FONT = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
+    // The full screen display shows one chart per topic; the rest of the page's charts overlap these.
+    private function tvChartKeys(): array
+    {
+        return [
+            'roleDistribution',              // Users
+            'appointmentsByWeek',            // Appointments over time
+            'appointmentHeatmap',            // When appointments happen
+            'capacityUsageByWeek',           // Capacity
+            'overbookedTimetables',          // Overbooking
+            'studentBookingDistribution',    // Student engagement
+            'mentorWorkload',                // Mentor workload
+            'mentorStatus',                  // Mentor status
+            'teamLeaderSlotUsage',           // Team leaders
+            'formCompletion',                // Form completion
+            'formCompletionTrend',           // Form activity
+            'accountGrowth',                 // Sign-ups
+        ];
+    }
+
+    private function tvChartPayload(string $key, string $label, LarapexChart $chart): array
+    {
+        $tv = (clone $chart)
+            ->setTitle('')
+            ->setSubtitle('')
+            ->setColors(self::TV_PALETTE)
+            ->setFontFamily(self::TV_FONT)
+            ->setFontColor('#B8AEC4')
+            ->setTheme('dark');
+
+        if ($chart->type() !== 'donut') {
+            $tv->setGrid('#2C2236', 0.35, 4);
+        }
+
+        if ($chart->type() === 'line') {
+            $tv->setStroke(4, self::TV_PALETTE, 'smooth')->setMarkers(self::TV_PALETTE, 5, 8);
+        }
+
+        $options = $tv->toJson()->getData(true)['options'];
+
+        // toJson() passes a few fields through as raw strings; ApexCharts needs them as values.
+        $options['xaxis'] = is_string($options['xaxis']) ? json_decode($options['xaxis'], true) : $options['xaxis'];
+        $options['chart']['fontFamily'] = $tv->fontFamily();
+        $options['chart']['sparkline'] = json_decode($tv->sparkline(), true);
+        unset($options['title'], $options['subtitle']);
+
+        return [
+            'key' => $key,
+            'label' => $label,
+            'subtitle' => $chart->subtitle(),
+            'horizontal' => (bool) (json_decode($chart->horizontal(), true)['horizontal'] ?? false),
+            'options' => $options,
+        ];
+    }
+
     private function appointmentHeatmap(array $days): array
     {
         $timeSlots = Timetable::query()
@@ -775,7 +840,7 @@ class AdminAnalyticController extends Controller
     private function capacityByWeek($appointmentRowsByWeek): array
     {
         $capacityRowsByWeek = Timetable::query()
-            ->select('week_number', DB::raw('count(*) * 5 as capacity_total'))
+            ->select('week_number', DB::raw('count(*) * '.Semester::STUDENTS_PER_SESSION.' as capacity_total'))
             ->groupBy('week_number')
             ->get()
             ->keyBy('week_number');
@@ -802,7 +867,7 @@ class AdminAnalyticController extends Controller
                 DB::raw('count(*) as total')
             )
             ->groupBy('timetables.week_number', 'timetables.day', 'timetables.time_slot', 'timetables.table_number')
-            ->havingRaw('count(*) > 5')
+            ->havingRaw('count(*) > ?', [Semester::STUDENTS_PER_SESSION])
             ->orderByDesc('total')
             ->limit(12)
             ->get();
@@ -847,7 +912,7 @@ class AdminAnalyticController extends Controller
             ->groupBy('mentors.id', 'users.name')
             ->get()
             ->map(function ($row) {
-                $capacity = (int) $row->timetable_count * 5;
+                $capacity = (int) $row->timetable_count * Semester::STUDENTS_PER_SESSION;
                 $row->capacity = $capacity;
                 $row->fill_rate = $capacity > 0 ? round(((int) $row->appointment_count / $capacity) * 100, 1) : 0;
 
@@ -859,14 +924,12 @@ class AdminAnalyticController extends Controller
     {
         $statuses = ['active', 'paused', 'suspended'];
 
-        $rows = DB::table(DB::raw("
-            (select coalesce(nullif(users.{$column}, ''), 'Unassigned') as label,
-                    mentors.status
-             from mentors
-             inner join users on mentors.user_id = users.id) as sub
-        "))
-            ->select('label', 'status', DB::raw('count(*) as total'))
-            ->groupBy('label', 'status')
+        // Through the Mentor model so the current-semester scope applies.
+        $label = "coalesce(nullif(users.{$column}, ''), 'Unassigned')";
+        $rows = Mentor::query()
+            ->join('users', 'mentors.user_id', '=', 'users.id')
+            ->selectRaw("{$label} as label, mentors.status, count(*) as total")
+            ->groupByRaw("{$label}, mentors.status")
             ->get();
 
         $labels = $rows->groupBy('label')
@@ -893,15 +956,15 @@ class AdminAnalyticController extends Controller
         ];
     }
 
-    private function profileDimensionRows(string $role, string $column)
+    private function studentDimensionRows(string $column)
     {
-        $sub = DB::table('users')
-            ->selectRaw("coalesce(nullif({$column}, ''), 'Unassigned') as label")
-            ->where('role', $role);
+        // Through the Student model so only the current semester's students are counted.
+        $label = "coalesce(nullif(users.{$column}, ''), 'Unassigned')";
 
-        return DB::table($sub, 'sub')
-            ->select('label', DB::raw('count(*) as total'))
-            ->groupBy('label')
+        return Student::query()
+            ->join('users', 'students.user_id', '=', 'users.id')
+            ->selectRaw("{$label} as label, count(*) as total")
+            ->groupByRaw($label)
             ->orderByDesc('total')
             ->limit(8)
             ->get();
@@ -1102,7 +1165,7 @@ class AdminAnalyticController extends Controller
             $appointments = (int) ($appointmentRowsByDay[$day]->total ?? 0);
             $students = (int) ($appointmentRowsByDay[$day]->student_total ?? 0);
             $slots = (int) ($timetableCountsByDay[$day]->total ?? 0);
-            $capacity = $slots * 5;
+            $capacity = $slots * Semester::STUDENTS_PER_SESSION;
 
             return [
                 'day' => $day,
