@@ -226,6 +226,12 @@
                                 >
                                     Profile
                                 </a>
+                                <a
+                                    href="{{ route("gps.create", ["kind" => "teach"]) }}"
+                                    class="nav-link inline-flex items-center rounded-md border-[1.5px] border-[#7D3C98] bg-[#7D3C98] px-2 py-1 text-white lg:px-4 lg:py-2"
+                                >
+                                    GPS
+                                </a>
                                 <!-- Logout Button -->
                                 <form
                                     method="POST"
@@ -324,6 +330,12 @@
                                     class="nav-link inline-flex items-center rounded-md border-[1.5px] border-[#7D3C98] bg-[#7D3C98] px-2 py-1 text-white lg:px-4 lg:py-2"
                                 >
                                     Profile
+                                </a>
+                                <a
+                                    href="{{ route("gps.create") }}"
+                                    class="nav-link inline-flex items-center rounded-md border-[1.5px] border-[#7D3C98] bg-[#7D3C98] px-2 py-1 text-white lg:px-4 lg:py-2"
+                                >
+                                    GPS
                                 </a>
                                 <!-- Logout Button -->
                                 <form
@@ -445,6 +457,12 @@
                                         class="block px-2 py-2 text-xs text-yellow-500 hover:bg-gray-100"
                                     >
                                         Student Attendance Reports
+                                    </a>
+                                    <a
+                                        href="{{ route("gps.admin") }}"
+                                        class="block px-2 py-2 text-xs text-yellow-500 hover:bg-gray-100"
+                                    >
+                                        GPS Attendance
                                     </a>
                                     <p
                                         class="rounded-b-sm bg-green-600 px-2 py-1.5 text-sm font-semibold text-white"

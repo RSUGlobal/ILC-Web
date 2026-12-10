@@ -24,6 +24,7 @@ use App\Http\Controllers\TeamLeader\TeamLeaderController;
 use App\Http\Controllers\TeamLeader\TeamLeaderFormController;
 use App\Http\Controllers\TeamLeader\TeamLeaderTimetableController;
 use App\Http\Controllers\GradeController;
+use App\Http\Controllers\GpsSessionController;
 use App\Http\Middleware\AdminMiddleware;
 use App\Http\Middleware\MentorMiddleware;
 use App\Http\Middleware\RedirectIfAuthenticated;
@@ -245,6 +246,19 @@ Route::middleware([AdminMiddleware::class, 'auth'])->group(function () {
 });
 
 // Team Leader Routes
+
+Route::middleware(['auth'])->group(function () {
+    Route::get('/gps/new', [GpsSessionController::class, 'create'])->name('gps.create');
+    Route::post('/gps', [GpsSessionController::class, 'store'])->name('gps.store');
+    Route::post('/gps/open', [GpsSessionController::class, 'openCode'])->name('gps.open');
+    Route::get('/gps/admin', [GpsSessionController::class, 'admin'])->name('gps.admin');
+    Route::get('/gps/{code}', [GpsSessionController::class, 'show'])->name('gps.show');
+    Route::post('/gps/{code}/join', [GpsSessionController::class, 'join'])->name('gps.join');
+    Route::post('/gps/{code}/ping', [GpsSessionController::class, 'ping'])->name('gps.ping');
+    Route::post('/gps/{code}/end', [GpsSessionController::class, 'end'])->name('gps.end');
+    Route::get('/gps/{code}/export', [GpsSessionController::class, 'export'])->name('gps.export');
+});
+
 Route::middleware([TeamLeaderMiddleware::class, 'auth'])->group(function () {
     Route::get('/team-leader/dashboard', [TeamLeaderController::class, 'dashboard'])->name('team_leader.dashboard');
 

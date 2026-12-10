@@ -16,6 +16,10 @@ class RedirectIfAuthenticated
      */
     public function handle(Request $request, Closure $next): Response
     {
+        if ($request->is('gps', 'gps/*')) {
+            return $next($request);
+        }
+
         if (Auth::check()) {
             $user = Auth::user();
 
